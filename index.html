@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>各年齡理論資產試算表</title>
+  <meta name="description" content="輸入工作年數、每月可投資金額與開始工作年齡，自動產生各年齡的標準資產表，含 r=0% 與 r>0%（年化、月投入）。" />
+  <style>
+    :root{--bg:#0b0c0f;--card:#14161a;--muted:#9aa4b2;--text:#e6e9ef;--accent:#4f8cff;--ok:#10b981;--warn:#f59e0b;--ring:#3656ff33}
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:linear-gradient(180deg,#0b0c0f,#0e1116);color:var(--text);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif}
+    .container{max-width:1100px;margin:32px auto;padding:0 16px}
+    .title{font-size:24px;font-weight:800;margin:0 0 4px}
+    .subtitle{color:var(--muted);margin:0 0 24px}
+    .card{background:var(--card);border:1px solid #1f232a;border-radius:16px;box-shadow:0 10px 30px #0006}
+    .grid{display:grid;gap:16px}
+    .grid.inputs{grid-template-columns:repeat(4,minmax(0,1fr))}
+    @media(max-width:900px){.grid.inputs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:520px){.grid.inputs{grid-template-columns:1fr}}
+    label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+    input{width:100%;padding:12px 13px;border-radius:10px;background:#0f1217;border:1px solid #21262e;color:var(--text);outline:none}
+    input:focus{border-color:var(--accent);box-shadow:0 0 0 4px var(--ring)}
+    .row{padding:16px}
+    .row + .row{border-top:1px solid #1f232a}
+    .btns{display:flex;flex-wrap:wrap;gap:10px}
+    button{cursor:pointer;border:1px solid #2a2f39;background:#11161d;color:var(--text);padding:10px 14px;border-radius:10px}
+    button.primary{background:linear-gradient(180deg,#2a5bff,#1f47d9);border-color:#2f4aff}
+    button.ghost{background:transparent}
+    button.success{background:#0d3e2f;border-color:#1f9d6b}
+    button.warn{background:#3a2a05;border-color:#f59e0b}
+    .help{color:var(--muted);font-size:13px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:10px 12px;text-align:right;border-bottom:1px dashed #232833}
+    th:first-child,td:first-child{text-align:left}
+    thead th{position:sticky;top:0;background:#151a22;z-index:1}
+    .tfoot td{font-weight:800;border-bottom:0;border-top:1px solid #2b303a}
+    .pill{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:999px;border:1px solid #293246;background:#11161d;color:var(--muted);font-size:12px}
+    .kbd{font-variant:all-small-caps;letter-spacing:.5px;background:#1c2130;border:1px solid #2b3143;border-bottom-width:2px;border-radius:6px;padding:2px 6px}
+    .note{color:var(--muted);font-size:13px}
+    .spacer{height:8px}
+    .right{display:flex;gap:10px;justify-content:flex-end}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1 class="title">各年齡理論資產試算表</h1>
+    <p class="subtitle">輸入 <strong>A</strong> 工作幾年、<strong>B</strong> 每月可儲蓄/投資金額、<strong>C</strong> 幾歲開始工作 → 產生每一歲的「現金型 r=0%」與「投資型 r=年化%」資產表（預設年化 <span id="rateDisplay">5</span>%，月投入）。</p>
+
+    <div class="card">
+      <div class="row">
+        <div class="grid inputs">
+          <div>
+            <label for="years">A：工作年數</label>
+            <input id="years" type="number" inputmode="numeric" min="0" step="1" placeholder="例如：6" />
+          </div>
+          <div>
+            <label for="monthly">B：每月可投入金額（TWD）</label>
+            <input id="monthly" type="number" inputmode="numeric" min="0" step="100" placeholder="例如：42000" />
+          </div>
+          <div>
+            <label for="ageStart">C：開始工作年齡（歲）</label>
+            <input id="ageStart" type="number" inputmode="numeric" min="10" step="1" placeholder="例如：24" />
+          </div>
+          <div>
+            <label for="rate">投資型年化報酬 r（% / 年）</label>
+            <input id="rate" type="number" inputmode="decimal" step="0.1" min="0" max="50" value="5" />
+          </div>
+        </div>
+        <div class="spacer"></div>
+        <div class="btns">
+          <button class="primary" id="calcBtn">計算</button>
+          <button class="ghost" id="resetBtn">清空</button>
+          <button class="success" id="csvBtn" title="下載 CSV 檔案">下載 CSV</button>
+          <button class="warn" id="shareBtn" title="複製含參數的分享連結">複製分享連結</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="pill" title="計算假設">
+          <span>假設</span>
+          <span>• 月投入（期末投入）</span>
+          <span>• r 為年化，按月複利</span>
+          <span>• 現金型 = 累計投入</span>
+        </div>
+        
+      </div>
+      <div class="row" id="tableWrap">
+        <div class="note">尚未產生資料。請輸入參數並按「計算」。</div>
+      </div>
+    </div>
+
+    <p class="note" style="margin-top:14px">範例：A=6 年、B=42,000 TWD/月、C=24 歲、r=5%。第一年（年齡 24）視為 0 年、0 月，與你提供的範例列一致。</p>
+  </div>
+
+  <script>
+    const $ = (sel) => document.querySelector(sel);
+    const fmt = new Intl.NumberFormat('zh-TW', { style:'currency', currency:'TWD', maximumFractionDigits:0 });
+
+    const yearsEl = $('#years');
+    const monthlyEl = $('#monthly');
+    const ageStartEl = $('#ageStart');
+    const rateEl = $('#rate');
+    const rateDisplay = $('#rateDisplay');
+
+    const tableWrap = $('#tableWrap');
+
+    const inputs = [yearsEl, monthlyEl, ageStartEl, rateEl];
+
+    function paramsFromURL(){
+      const u = new URL(location.href);
+      const get = (k, def=null)=> u.searchParams.get(k) ?? def;
+      const p = {
+        years: parseInt(get('years')),
+        monthly: parseFloat(get('monthly')),
+        ageStart: parseInt(get('ageStart')),
+        rate: parseFloat(get('rate')),
+      };
+      return p;
+    }
+
+    function setParams(p){
+      if(Number.isFinite(p.years)) yearsEl.value = p.years;
+      if(Number.isFinite(p.monthly)) monthlyEl.value = p.monthly;
+      if(Number.isFinite(p.ageStart)) ageStartEl.value = p.ageStart;
+      if(Number.isFinite(p.rate)) rateEl.value = p.rate;
+      rateDisplay.textContent = Number(rateEl.value || 0).toString();
+    }
+
+    function buildShareURL(){
+      const u = new URL(location.href.split('?')[0]);
+      const v = collect();
+      u.searchParams.set('years', v.years);
+      u.searchParams.set('monthly', v.monthly);
+      u.searchParams.set('ageStart', v.ageStart);
+      u.searchParams.set('rate', v.rate);
+      return u.toString();
+    }
+
+    function collect(){
+      const years = Math.max(0, Math.floor(+yearsEl.value || 0));
+      const monthly = Math.max(0, Math.round(+monthlyEl.value || 0));
+      const ageStart = Math.max(10, Math.floor(+ageStartEl.value || 0));
+      const rate = Math.max(0, +rateEl.value || 0);
+      return { years, monthly, ageStart, rate };
+    }
+
+    function fvOfAnnuity(monthly, monthlyRate, nMonths){
+      if(monthlyRate === 0) return monthly * nMonths;
+      const r = monthlyRate;
+      return monthly * ((Math.pow(1 + r, nMonths) - 1) / r);
+    }
+
+    function computeRows(params){
+      const { years, monthly, ageStart, rate } = params;
+      const rows = [];
+      const mRate = rate / 100 / 12; // 以年化轉月利率
+      for(let y=0; y<=years; y++){
+        const months = y * 12;
+        const cash = monthly * months; // r=0%
+        const invest = fvOfAnnuity(monthly, mRate, months);
+        rows.push({ age: ageStart + y, y, months, cash, invest });
+      }
+      return rows;
+    }
+
+    function renderTable(rows){
+      if(!rows.length){
+        tableWrap.innerHTML = '<div class="note">無資料</div>';
+        return;
+      }
+      const head = `
+        <thead>
+          <tr>
+            <th>年齡</th>
+            <th>工作年數</th>
+            <th>月數（投入次數）</th>
+            <th>預計總資產（現金型 r=0%）</th>
+            <th>預計總資產（投資型 r=<span id="thRate">${(+rateEl.value||0).toString()}</span>%）</th>
+          </tr>
+        </thead>`;
+
+      const body = rows.map(r => `
+        <tr>
+          <td>${r.age}</td>
+          <td>${r.y} 年</td>
+          <td>${r.months}</td>
+          <td>${fmt.format(r.cash)}</td>
+          <td>${fmt.format(Math.round(r.invest))}</td>
+        </tr>`).join('');
+
+      const last = rows[rows.length-1];
+      const foot = `
+        <tr class="tfoot">
+          <td>合計（${last.age} 歲 / 第 ${last.y} 年末）</td>
+          <td>${last.y} 年</td>
+          <td>${last.months}</td>
+          <td>${fmt.format(last.cash)}</td>
+          <td>${fmt.format(Math.round(last.invest))}</td>
+        </tr>`;
+
+      tableWrap.innerHTML = `<div style="overflow:auto;max-height:60vh;border:1px solid #22283a;border-radius:12px">
+        <table>${head}<tbody>${body}</tbody><tfoot>${foot}</tfoot></table>
+      </div>`;
+    }
+
+    function toCSV(rows){
+      const header = ['年齡','工作年數','月數(投入次數)','預計總資產(現金型 r=0%)','預計總資產(投資型 r='+(+rateEl.value||0)+'%)'];
+      const data = rows.map(r=>[
+        r.age,
+        `${r.y} 年`,
+        r.months,
+        Math.round(r.cash),
+        Math.round(r.invest)
+      ]);
+      const lines = [header, ...data].map(arr => arr.map(v => String(v).replace(/"/g,'""')).map(v=>`"${v}"`).join(','));
+      return lines.join('\n');
+    }
+
+    function download(filename, content, mime='text/plain'){
+      const blob = new Blob([content], {type:mime});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; a.click();
+      setTimeout(()=> URL.revokeObjectURL(url), 1000);
+    }
+
+    function calculate(){
+      const p = collect();
+      rateDisplay.textContent = p.rate.toString();
+      const rows = computeRows(p);
+      renderTable(rows);
+      return rows;
+    }
+
+    // Wire up events
+    $('#calcBtn').addEventListener('click', calculate);
+    $('#resetBtn').addEventListener('click', () => {
+      inputs.forEach(i => i.value = '');
+      rateEl.value = 5; rateDisplay.textContent = '5';
+      tableWrap.innerHTML = '<div class="note">已清空，請重新輸入參數。</div>';
+      history.replaceState({}, '', location.pathname);
+    });
+
+    $('#csvBtn').addEventListener('click', () => {
+      const rows = calculate();
+      if(!rows.length) return;
+      const p = collect();
+      const csv = toCSV(rows);
+      const fname = `asset_table_A${p.years}_B${p.monthly}_C${p.ageStart}_r${p.rate}.csv`;
+      download(fname, csv, 'text/csv;charset=utf-8');
+    });
+
+    $('#shareBtn').addEventListener('click', async () => {
+      const url = buildShareURL();
+      try {
+        await navigator.clipboard.writeText(url);
+        alert('已複製分享連結到剪貼簿\n' + url);
+      } catch(e){
+        prompt('複製失敗，請手動複製：', url);
+      }
+    });
+
+    inputs.forEach(i => i.addEventListener('keydown', (e) => {
+      if(e.key === 'Enter') { e.preventDefault(); calculate(); }
+    }));
+
+    // On load: read URL params
+    const preset = paramsFromURL();
+    if(Object.values(preset).some(v => Number.isFinite(v))){
+      setParams(preset);
+      calculate();
+    }
+  </script>
+</body>
+</html>
